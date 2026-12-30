@@ -1,0 +1,89 @@
+{
+  "name": "billingguard-auditor",
+  "displayName": "BillingGuard — Webhook, Idempotency & Entitlement Auditor",
+  "description": "100% local static billing & webhook auditor for Stripe, Polar.sh, Paddle, and Lemon Squeezy (BG001–BG008) with optional Pro Chaos Replay Simulator.",
+  "version": "0.1.0",
+  "publisher": "policyguard-tools",
+  "icon": "assets/icon.png",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0",
+    "node": ">=22.6.0"
+  },
+  "bin": {
+    "billingguard": "./out/cli.js"
+  },
+  "main": "./out/extension.js",
+  "categories": [
+    "Linters",
+    "Testing",
+    "Other"
+  ],
+  "keywords": [
+    "stripe",
+    "webhooks",
+    "polar",
+    "paddle",
+    "lemon-squeezy",
+    "idempotency",
+    "billing",
+    "security",
+    "cursor",
+    "mcp"
+  ],
+  "activationEvents": [
+    "onCommand:billingguard.scanWorkspace",
+    "onCommand:billingguard.activateLicense",
+    "onCommand:billingguard.openCoverageMatrix",
+    "onCommand:billingguard.exportAuditReport"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "billingguard.scanWorkspace",
+        "title": "BillingGuard: Scan Workspace for Webhook & Billing Bugs"
+      },
+      {
+        "command": "billingguard.activateLicense",
+        "title": "BillingGuard Pro: Activate Polar.sh License Key"
+      },
+      {
+        "command": "billingguard.openCoverageMatrix",
+        "title": "BillingGuard Pro: Open Entitlement Coverage Matrix"
+      },
+      {
+        "command": "billingguard.exportAuditReport",
+        "title": "BillingGuard Pro: Export Pre-Ship Billing Audit Report"
+      }
+    ],
+    "configuration": {
+      "title": "BillingGuard",
+      "properties": {
+        "billingguard.polarLicenseKey": {
+          "type": "string",
+          "default": "",
+          "description": "Optional Polar.sh license key for Pro/Team features."
+        },
+        "billingguard.polarOrgId": {
+          "type": "string",
+          "default": "",
+          "description": "Polar.sh organization ID for license verification."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node tools/compile_cjs.mjs",
+    "test": "node --test test/billingguard.test.ts",
+    "package:vsix": "python tools/build_vsix.py",
+    "qa": "python tools/qa_verify.py"
+  },
+  "author": {
+    "name": "BillingGuard Tools"
+  },
+  "homepage": "https://github.com/IberiaTools/billingguard",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/IberiaTools/billingguard"
+  }
+}
