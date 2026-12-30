@@ -66,7 +66,7 @@
         },
         "billingguard.polarOrgId": {
           "type": "string",
-          "default": "",
+          "default": "64b00d54-f5e2-4965-8573-1ea974c40cda",
           "description": "Polar.sh organization ID for license verification."
         }
       }
