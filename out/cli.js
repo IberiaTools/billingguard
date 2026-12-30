@@ -4,7 +4,7 @@ const _imp_path = require("node:path"); const path = _imp_path.default ?? _imp_p
 const { analyzeWorkspace } = require("./analyzer.js");
 const { buildCoverageMatrix, renderHtmlReport, renderMarkdownReport } = require("./matrix.js");
 const { buildSarifReport } = require("./sarif.js");
-const { validatePolarLicense } = require("./polar_license.js");
+const { DEFAULT_POLAR_ORG_ID, validatePolarLicense } = require("./polar_license.js");
 const { runChaosReplay } = require("./chaos.js");
 const { startStdioMcpServer } = require("./mcp.js");
 function getFlag(args          , flag        )                     {
@@ -63,7 +63,9 @@ async function main()                {
     const out = getFlag(args, "--out") ?? "billingguard-report.html";
     const preview = hasFlag(args, "--preview");
     if (!preview) {
-      const lic = await validatePolarLicense(getFlag(args, "--polar-key"), getFlag(args, "--polar-org"));
+      const pKey = getFlag(args, "--polar-key");
+      const pOrg = getFlag(args, "--polar-org") || (pKey ? DEFAULT_POLAR_ORG_ID : undefined);
+      const lic = await validatePolarLicense(pKey, pOrg);
       if (!lic.valid) {
         process.stderr.write(`Pro license required for full report (pass --preview for dry-run): ${lic.message}\n`);
         process.exitCode = 2;
@@ -86,7 +88,9 @@ async function main()                {
     const allowStaging = hasFlag(args, "--allow-staging");
 
     if (!dryRun) {
-      const lic = await validatePolarLicense(getFlag(args, "--polar-key"), getFlag(args, "--polar-org"));
+      const pKey = getFlag(args, "--polar-key");
+      const pOrg = getFlag(args, "--polar-org") || (pKey ? DEFAULT_POLAR_ORG_ID : undefined);
+      const lic = await validatePolarLicense(pKey, pOrg);
       if (!lic.valid) {
         process.stderr.write(`Pro license required for live Chaos Replay (use --dry-run free preview): ${lic.message}\n`);
         process.exitCode = 2;
