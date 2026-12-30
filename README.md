@@ -2,7 +2,9 @@
 
 > **Disclaimer:** BillingGuard is an independent static code pre-check and localhost test-payload simulator published by **BillingGuard Tools** (part of [IberiaTools Hub](https://iberiatools-hub.iberiatools.workers.dev/)). It does **not** process live payments, store API keys, or replace PCI/security audits or legal advice. Not affiliated with Stripe, Polar.sh, Paddle, or Lemon Squeezy.
 
-**Guide & Checklist:** [iberiatools-hub.iberiatools.workers.dev/billingguard-webhook-audit](https://iberiatools-hub.iberiatools.workers.dev/billingguard-webhook-audit)
+**Try It Live in Your Browser (Zero Upload):** [Interactive BillingGuard Webhook Playground →](https://iberiatools-hub.iberiatools.workers.dev/billingguard-webhook-audit)
+
+![BillingGuard Interactive Webhook Security Playground](assets/preview-playground.png)
 
 Catch broken raw-body parsers, missing HMAC signature checks, duplicate-event bugs, missing refund/dispute revocations, out-of-order overwrites, and leaked billing keys across **Stripe, Polar.sh, Paddle, and Lemon Squeezy** — 100% locally in CI, VS Code, Cursor, CLI, or `stdio` MCP.
 
@@ -54,7 +56,7 @@ node out/cli.js mcp
 ### GitHub Action
 
 ```yaml
-- uses: IberiaTools/billingguard@main
+- uses: IberiaTools/billingguard@v0.1.0
   with:
     directory: .
     fail-on-error: "true"
