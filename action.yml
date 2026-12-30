@@ -1,0 +1,67 @@
+name: "BillingGuard — Webhook, Idempotency & Entitlement Gate"
+description: "Static CI check for Stripe, Polar.sh, Paddle, and Lemon Squeezy webhook signature, idempotency, revocation, and secret-exposure bugs (BG001-BG008) with SARIF 2.1.0 output."
+author: "BillingGuard Tools"
+branding:
+  icon: "credit-card"
+  color: "green"
+
+inputs:
+  directory:
+    description: "Directory to scan for billing/webhook code and .env files"
+    required: false
+    default: "."
+  fail-on-error:
+    description: "Exit non-zero when BillingGuard detects error-severity findings"
+    required: false
+    default: "true"
+  sarif-output:
+    description: "Output path for SARIF 2.1.0 report"
+    required: false
+    default: "billingguard.sarif.json"
+  polar-license-key:
+    description: "Optional Polar.sh Pro/Team license key"
+    required: false
+    default: ""
+  polar-org-id:
+    description: "Optional Polar.sh organization ID"
+    required: false
+    default: ""
+
+outputs:
+  findings-count:
+    description: "Total findings detected"
+    value: ${{ steps.scan.outputs.findings_count }}
+  errors-count:
+    description: "Total error-severity findings detected"
+    value: ${{ steps.scan.outputs.errors_count }}
+  sarif-path:
+    description: "Path to emitted SARIF 2.1.0 file"
+    value: ${{ steps.scan.outputs.sarif_path }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Setup Node.js 22+
+      uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+
+    - name: Run BillingGuard
+      id: scan
+      shell: bash
+      env:
+        BG_DIR: ${{ inputs.directory }}
+        BG_FAIL: ${{ inputs.fail-on-error }}
+        BG_SARIF: ${{ inputs.sarif-output }}
+      run: |
+        set -euo pipefail
+        node "${{ github.action_path }}/out/cli.js" sarif "$BG_DIR" --out "$BG_SARIF"
+        echo "sarif_path=$BG_SARIF" >> "$GITHUB_OUTPUT"
+
+        EXIT_CODE=0
+        OUT_JSON="$(node "${{ github.action_path }}/out/cli.js" scan "$BG_DIR" --json $([[ "$BG_FAIL" == "true" ]] && echo "--fail-on-error" || echo ""))" || EXIT_CODE=$?
+        FINDINGS="$(node -e 'const d = JSON.parse(process.argv[1]); console.log(d.findings.length);' "$OUT_JSON")"
+        ERRORS="$(node -e 'const d = JSON.parse(process.argv[1]); console.log(d.errors);' "$OUT_JSON")"
+        echo "findings_count=$FINDINGS" >> "$GITHUB_OUTPUT"
+        echo "errors_count=$ERRORS" >> "$GITHUB_OUTPUT"
+        exit "$EXIT_CODE"
