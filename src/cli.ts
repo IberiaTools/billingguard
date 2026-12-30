@@ -3,7 +3,7 @@ import path from "node:path";
 import { analyzeWorkspace } from "./analyzer.ts";
 import { buildCoverageMatrix, renderHtmlReport, renderMarkdownReport } from "./matrix.ts";
 import { buildSarifReport } from "./sarif.ts";
-import { validatePolarLicense } from "./polar_license.ts";
+import { DEFAULT_POLAR_ORG_ID, validatePolarLicense } from "./polar_license.ts";
 import { runChaosReplay } from "./chaos.ts";
 import type { ChaosProvider } from "./chaos.ts";
 import { startStdioMcpServer } from "./mcp.ts";
@@ -64,7 +64,9 @@ async function main(): Promise<void> {
     const out = getFlag(args, "--out") ?? "billingguard-report.html";
     const preview = hasFlag(args, "--preview");
     if (!preview) {
-      const lic = await validatePolarLicense(getFlag(args, "--polar-key"), getFlag(args, "--polar-org"));
+      const pKey = getFlag(args, "--polar-key");
+      const pOrg = getFlag(args, "--polar-org") || (pKey ? DEFAULT_POLAR_ORG_ID : undefined);
+      const lic = await validatePolarLicense(pKey, pOrg);
       if (!lic.valid) {
         process.stderr.write(`Pro license required for full report (pass --preview for dry-run): ${lic.message}\n`);
         process.exitCode = 2;
@@ -87,7 +89,9 @@ async function main(): Promise<void> {
     const allowStaging = hasFlag(args, "--allow-staging");
 
     if (!dryRun) {
-      const lic = await validatePolarLicense(getFlag(args, "--polar-key"), getFlag(args, "--polar-org"));
+      const pKey = getFlag(args, "--polar-key");
+      const pOrg = getFlag(args, "--polar-org") || (pKey ? DEFAULT_POLAR_ORG_ID : undefined);
+      const lic = await validatePolarLicense(pKey, pOrg);
       if (!lic.valid) {
         process.stderr.write(`Pro license required for live Chaos Replay (use --dry-run free preview): ${lic.message}\n`);
         process.exitCode = 2;
