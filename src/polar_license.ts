@@ -1,5 +1,8 @@
 export const POLAR_TIMEOUT_MS = 15000;
 export const POLAR_VALIDATE_URL = "https://api.polar.sh/v1/customer-portal/license-keys/validate";
+export const DEFAULT_POLAR_ORG_ID = "64b00d54-f5e2-4965-8573-1ea974c40cda";
+export const DEFAULT_SOLO_BENEFIT_ID = "d37d3cda-6267-4ec0-892c-7b118c773b2b";
+export const DEFAULT_TEAM_BENEFIT_ID = "4861f2cc-700a-41b0-aa98-e80a2a321d92";
 
 export type LicenseTier = "free" | "solo" | "team";
 
@@ -35,8 +38,10 @@ function resolveTier(
   options: PolarValidateOptions,
   raw: Record<string, unknown>
 ): LicenseTier {
-  if (benefitId && options.teamBenefitId && benefitId === options.teamBenefitId) return "team";
-  if (benefitId && options.soloBenefitId && benefitId === options.soloBenefitId) return "solo";
+  const teamId = options.teamBenefitId ?? DEFAULT_TEAM_BENEFIT_ID;
+  const soloId = options.soloBenefitId ?? DEFAULT_SOLO_BENEFIT_ID;
+  if (benefitId && teamId && benefitId === teamId) return "team";
+  if (benefitId && soloId && benefitId === soloId) return "solo";
   const keyObj = asRecord(raw.license_key);
   const meta = asRecord(keyObj?.meta) ?? asRecord(raw.meta);
   const metaTier = typeof meta?.tier === "string" ? meta.tier.toLowerCase() : "";
