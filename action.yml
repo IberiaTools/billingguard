@@ -1,5 +1,5 @@
-name: "BillingGuard — Webhook, Idempotency & Entitlement Gate"
-description: "Static CI check for Stripe, Polar.sh, Paddle, and Lemon Squeezy webhook signature, idempotency, revocation, and secret-exposure bugs (BG001-BG008) with SARIF 2.1.0 output."
+name: "BillingGuard Webhook Security Gate"
+description: "Audit Stripe, Polar.sh, Paddle & Lemon Squeezy webhook, idempotency, refund & secret bugs (BG001-BG008) with SARIF."
 author: "BillingGuard Tools"
 branding:
   icon: "credit-card"
