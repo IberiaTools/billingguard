@@ -18,7 +18,7 @@ Catch broken raw-body parsers, missing HMAC signature checks, duplicate-event bu
 | **Live Signed Chaos Replay Simulator** (`localhost` / opt-in staging) | — | Included | Included (10 CI tokens) |
 | **Entitlement Coverage Matrix & Printable Pre-Ship Audit Report** | — | Included | Included |
 
-*Pro/Team checkout via Polar.sh Merchant of Record opens shortly (validated via `POST https://api.polar.sh/v1/customer-portal/license-keys/validate` with a 24h offline grace cache).*
+*Get a license key via Polar.sh Merchant of Record: **[Pro Solo ($29/mo) →](https://buy.polar.sh/polar_cl_EmKJHXV1kGZrzxIKXn6yAIgqPal32HyrRD1tx1jm6rM)** · **[Team ($79/mo, 10 activations) →](https://buy.polar.sh/polar_cl_iJZm18xN4NScodRUBhy4KXbXtHSabxBNvQVAF0kGlp0)**. Validated via `POST https://api.polar.sh/v1/customer-portal/license-keys/validate` with a 24h offline grace cache.*
 
 ---
 
