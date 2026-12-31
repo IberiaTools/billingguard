@@ -34,6 +34,11 @@ async function main(): Promise<void> {
       process.stdout.write(JSON.stringify(audit, null, 2) + "\n");
     } else {
       process.stdout.write(renderMarkdownReport(audit));
+      if (audit.errors > 0 || audit.warnings > 0) {
+        process.stdout.write(
+          "\nPro/Team (HMAC Chaos Replay + SARIF PR gates): https://clientbrief-wp.iberiatools.workers.dev/go/bg-pro?ref=cli\n"
+        );
+      }
     }
     if (hasFlag(args, "--fail-on-error") && audit.errors > 0) {
       process.exitCode = 1;
