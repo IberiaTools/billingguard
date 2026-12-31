@@ -259,6 +259,44 @@ export function analyzeFile(filePath: string, content: string): {
     });
   }
 
+  // BG009: Stripe charge.dispute.created reading .customer directly (Dispute objects lack .customer)
+  const disputeBlock = /charge\.dispute\.created[\s\S]{0,420}/i.exec(clean);
+  if (disputeBlock) {
+    const snippet = disputeBlock[0];
+    const readsDirectCustomer = /\.customer\b/.test(snippet);
+    const resolvesCharge = /(charges\.retrieve|dispute\.charge|payment_intent)/i.test(snippet);
+    if (readsDirectCustomer && !resolvesCharge) {
+      findings.push({
+        ruleId: "BG009",
+        severity: "error",
+        provider: "stripe",
+        file: normPath,
+        line: findLine(content, disputeBlock.index),
+        message: "charge.dispute.created reads .customer directly, but Stripe Dispute objects have no customer field (resolves to undefined).",
+        fix: "Load the Charge via stripe.charges.retrieve(dispute.charge) (or payment_intent) before looking up customerId to revoke access.",
+      });
+    }
+  }
+
+  // BG010: Stripe charge.refunded revoking access without checking full-refund flag
+  const refundBlock = /charge\.refunded[\s\S]{0,420}/i.exec(clean);
+  if (refundBlock) {
+    const snippet = refundBlock[0].slice("charge.refunded".length);
+    const checksFullRefund = /(\.refunded\b|amount_refunded\s*>=|amount_refunded\s*===\s*.*\.amount)/i.test(snippet);
+    const mutatesOrRevokes = /(revoke|cancel|delete|UPDATE\s+|isPro|tier\s*=|plan\s*=|status\s*[:=])/i.test(snippet);
+    if (mutatesOrRevokes && !checksFullRefund) {
+      findings.push({
+        ruleId: "BG010",
+        severity: "warning",
+        provider: "stripe",
+        file: normPath,
+        line: findLine(content, refundBlock.index),
+        message: "charge.refunded revokes access without checking charge.refunded === true (also fires for partial refunds).",
+        fix: "Check if (charge.refunded) (or charge.amount_refunded >= charge.amount) before revoking a customer's entitlement.",
+      });
+    }
+  }
+
   return { findings, providers, isWebhook: true, positiveEvents, negativeEvents };
 }
 
