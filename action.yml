@@ -1,5 +1,5 @@
 name: "BillingGuard Webhook Security Gate"
-description: "Audit Stripe, Polar.sh, Paddle & Lemon Squeezy webhook, idempotency, refund & secret bugs (BG001-BG008) with SARIF."
+description: "Audit Stripe, Polar.sh, Paddle & Lemon Squeezy webhook, idempotency, refund & secret bugs (BG001-BG010) with SARIF."
 author: "BillingGuard Tools"
 branding:
   icon: "credit-card"
@@ -26,6 +26,10 @@ inputs:
     description: "Optional Polar.sh organization ID"
     required: false
     default: ""
+  post-pr-comment:
+    description: "Post or update a sticky BillingGuard summary comment on pull requests"
+    required: false
+    default: "true"
 
 outputs:
   findings-count:
@@ -53,15 +57,37 @@ runs:
         BG_DIR: ${{ inputs.directory }}
         BG_FAIL: ${{ inputs.fail-on-error }}
         BG_SARIF: ${{ inputs.sarif-output }}
+        BG_POST_PR_COMMENT: ${{ inputs.post-pr-comment }}
+        BG_EVENT_NAME: ${{ github.event_name }}
       run: |
         set -euo pipefail
         node "${{ github.action_path }}/out/cli.js" sarif "$BG_DIR" --out "$BG_SARIF"
         echo "sarif_path=$BG_SARIF" >> "$GITHUB_OUTPUT"
 
+        REPORT_TMP="${RUNNER_TEMP:-/tmp}/billingguard-audit-${{ github.run_id }}-${{ github.run_attempt }}.json"
         EXIT_CODE=0
-        OUT_JSON="$(node "${{ github.action_path }}/out/cli.js" scan "$BG_DIR" --json $([[ "$BG_FAIL" == "true" ]] && echo "--fail-on-error" || echo ""))" || EXIT_CODE=$?
-        FINDINGS="$(node -e 'const d = JSON.parse(process.argv[1]); console.log(d.findings.length);' "$OUT_JSON")"
-        ERRORS="$(node -e 'const d = JSON.parse(process.argv[1]); console.log(d.errors);' "$OUT_JSON")"
+        node "${{ github.action_path }}/out/cli.js" scan "$BG_DIR" --json $([[ "$BG_FAIL" == "true" ]] && echo "--fail-on-error" || echo "") > "$REPORT_TMP" || EXIT_CODE=$?
+        FINDINGS="$(node -e 'const fs = require("fs"); const d = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); console.log(d.findings.length);' "$REPORT_TMP")"
+        ERRORS="$(node -e 'const fs = require("fs"); const d = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); console.log(d.errors);' "$REPORT_TMP")"
         echo "findings_count=$FINDINGS" >> "$GITHUB_OUTPUT"
         echo "errors_count=$ERRORS" >> "$GITHUB_OUTPUT"
+        if [[ "$BG_POST_PR_COMMENT" == "true" && "$BG_EVENT_NAME" == "pull_request" ]]; then
+          echo "report_path=$REPORT_TMP" >> "$GITHUB_OUTPUT"
+        else
+          rm -f "$REPORT_TMP"
+        fi
         exit "$EXIT_CODE"
+
+    - name: Post Sticky PR Comment
+      if: ${{ !cancelled() && inputs.post-pr-comment == 'true' && github.event_name == 'pull_request' }}
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        GITHUB_ACTION_PATH: ${{ github.action_path }}
+        REPORT_PATH: ${{ steps.scan.outputs.report_path }}
+      run: |
+        set -euo pipefail
+        trap 'rm -f "$REPORT_PATH"' EXIT
+        if [[ -n "$REPORT_PATH" && -f "$REPORT_PATH" ]]; then
+          node "$GITHUB_ACTION_PATH/tools/post_pr_comment.mjs" "$REPORT_PATH"
+        fi

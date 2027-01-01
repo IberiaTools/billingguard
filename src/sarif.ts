@@ -10,6 +10,8 @@ export function buildSarifReport(audit: WorkspaceAuditResult): Record<string, un
     BG006: "Out-of-order webhook overwrite risk",
     BG007: "Unverified client-side checkout success/tier trust",
     BG008: "Hardcoded or client-exposed live billing secret",
+    BG009: "Stripe charge.dispute.created missing dispute.charge lookup",
+    BG010: "Stripe charge.refunded revoking without full-refund guard",
   };
 
   return {

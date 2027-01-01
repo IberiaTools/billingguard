@@ -11,6 +11,8 @@ import { buildSarifReport } from "../src/sarif.ts";
 import { validatePolarLicense } from "../src/polar_license.ts";
 import { assertAllowedTarget, runChaosReplay, signPayload } from "../src/chaos.ts";
 import { handleMcpRequest } from "../src/mcp.ts";
+import { buildPrCommentMarkdown, PR_COMMENT_MARKER, upsertPrComment } from "../tools/post_pr_comment.mjs";
+import { execFileSync } from "node:child_process";
 
 function rulesFor(filePath: string, code: string): string[] {
   return analyzeFile(filePath, code).findings.map((f) => f.ruleId);
@@ -229,11 +231,19 @@ test("Workspace audit + Coverage Matrix + Markdown & HTML reports", () => {
   }
 });
 
-test("SARIF 2.1.0 report structure is valid", () => {
+test("SARIF 2.1.0 report structure is valid and includes BG001-BG010 metadata", () => {
   const audit = analyzeWorkspace(fs.mkdtempSync(path.join(os.tmpdir(), "bg-sarif-")));
-  const sarif = buildSarifReport(audit) as { version: string; runs: Array<{ tool: { driver: { rules: unknown[] } } }> };
+  const sarif = buildSarifReport(audit) as {
+    version: string;
+    runs: Array<{ tool: { driver: { rules: Array<{ id: string; shortDescription: { text: string } }> } } }>;
+  };
   assert.equal(sarif.version, "2.1.0");
-  assert.equal(sarif.runs[0].tool.driver.rules.length, 8);
+  const rules = sarif.runs[0].tool.driver.rules;
+  assert.equal(rules.length, 10);
+  const bg009 = rules.find((r) => r.id === "BG009");
+  const bg010 = rules.find((r) => r.id === "BG010");
+  assert.equal(bg009?.shortDescription.text, "Stripe charge.dispute.created missing dispute.charge lookup");
+  assert.equal(bg010?.shortDescription.text, "Stripe charge.refunded revoking without full-refund guard");
   fs.rmSync(audit.rootDir, { recursive: true, force: true });
 });
 
@@ -459,4 +469,197 @@ test("BG010: catches charge.refunded revoking without full-refund guard", () => 
     }
   `;
   assert.ok(!rulesFor("src/app/api/webhook/route.ts", fixed).includes("BG010"));
+});
+
+test("PR comment markdown: includes sticky marker, score, FAIL badge, findings table, coverage matrix, and upgrade footer", () => {
+  const md = buildPrCommentMarkdown({
+    rootDir: "/repo",
+    scannedFiles: 4,
+    providersDetected: ["stripe"],
+    webhookFiles: ["src/webhook.ts"],
+    errors: 2,
+    warnings: 1,
+    infos: 0,
+    findings: [
+      {
+        ruleId: "BG009",
+        severity: "error",
+        provider: "stripe",
+        file: "src/webhook.ts",
+        line: 14,
+        message: "Reads .customer directly",
+        fix: "Call stripe.charges.retrieve(dispute.charge)",
+      },
+      {
+        ruleId: "BG010",
+        severity: "warning",
+        provider: "stripe",
+        file: "src/webhook.ts",
+        line: 22,
+        message: "Missing full-refund check",
+        fix: "Check charge.refunded",
+      },
+      {
+        ruleId: "BG004",
+        severity: "error",
+        provider: "stripe",
+        file: "src/webhook.ts",
+        line: 1,
+        message: "Missing event.id deduplication",
+        fix: "Insert into processed_events",
+      },
+    ],
+    entitlementEvents: {
+      stripe: {
+        positive: ["checkout.session.completed"],
+        negative: [],
+        files: ["src/webhook.ts"],
+      },
+    },
+  });
+  assert.ok(md.startsWith(PR_COMMENT_MARKER));
+  assert.ok(md.includes("FAIL"));
+  assert.ok(md.includes("Score: 65/100")); // 100 - 2*15 - 1*5 = 65
+  assert.ok(md.includes("| Rule | Severity | Location | Issue & Fix |"));
+  assert.ok(md.includes("`BG009`"));
+  assert.ok(md.includes("`src/webhook.ts:14`"));
+  assert.ok(md.includes("Entitlement Coverage Matrix"));
+  assert.ok(md.includes("| stripe | checkout.session.completed | MISSING | GAP |"));
+  assert.ok(md.includes("https://iberiatools-hub.iberiatools.workers.dev/billingguard-webhook-audit"));
+  assert.ok(md.includes("https://clientbrief-wp.iberiatools.workers.dev/go/bg-pro?ref=pr-comment"));
+});
+
+test("PR comment markdown: caps findings table at 15 rows with '...and N more' and floors score at 0", () => {
+  const findings = Array.from({ length: 18 }, (_, i) => ({
+    ruleId: "BG002",
+    severity: "error" as const,
+    provider: "stripe" as const,
+    file: `src/w${i}.ts`,
+    line: i + 1,
+    message: `Issue ${i}`,
+    fix: `Fix ${i}`,
+  }));
+  const md = buildPrCommentMarkdown({
+    rootDir: "/repo",
+    scannedFiles: 18,
+    providersDetected: ["stripe"],
+    webhookFiles: [],
+    errors: 18,
+    warnings: 0,
+    infos: 0,
+    findings,
+    entitlementEvents: {},
+  });
+  assert.ok(md.includes("Score: 0/100"));
+  assert.ok(md.includes("`src/w14.ts:15`"));
+  assert.ok(!md.includes("`src/w15.ts:16`"));
+  assert.ok(md.includes("...and 3 more"));
+});
+
+test("PR comment markdown: zero-finding clean state shows PASS (100/100)", () => {
+  const md = buildPrCommentMarkdown({
+    rootDir: "/repo",
+    scannedFiles: 2,
+    providersDetected: ["polar"],
+    webhookFiles: ["src/polar.ts"],
+    errors: 0,
+    warnings: 0,
+    infos: 0,
+    findings: [],
+    entitlementEvents: {
+      polar: {
+        positive: ["order.paid"],
+        negative: ["subscription.revoked"],
+        files: ["src/polar.ts"],
+      },
+    },
+  });
+  assert.ok(md.startsWith(PR_COMMENT_MARKER));
+  assert.ok(md.includes("PASS"));
+  assert.ok(md.includes("Score: 100/100"));
+  assert.ok(md.includes("No static billing or webhook findings detected"));
+  assert.ok(md.includes("| polar | order.paid | subscription.revoked | PASS |"));
+  assert.ok(md.includes("https://clientbrief-wp.iberiatools.workers.dev/go/bg-pro?ref=pr-comment"));
+});
+
+test("PR comment upsert: sticky PATCH, new POST, and graceful 403 handling", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "bg-pr-"));
+  const eventPath = path.join(tmpDir, "event.json");
+  fs.writeFileSync(eventPath, JSON.stringify({ pull_request: { number: 42 } }), "utf8");
+
+  try {
+    const calls: Array<{ url: string; method: string }> = [];
+    const env = {
+      GITHUB_TOKEN: "ghp_test_token",
+      GITHUB_REPOSITORY: "IberiaTools/billingguard",
+      GITHUB_EVENT_PATH: eventPath,
+      GITHUB_EVENT_NAME: "pull_request",
+    };
+
+    // 1. Existing sticky comment -> PATCH in place
+    const patchRes = await upsertPrComment(`${PR_COMMENT_MARKER}\nUpdated`, {
+      env,
+      log: () => {},
+      warn: () => {},
+      fetchFn: async (url: string, init?: RequestInit) => {
+        calls.push({ url, method: init?.method ?? "GET" });
+        if ((init?.method ?? "GET") === "GET") {
+          return new Response(JSON.stringify([{ id: 999, body: `${PR_COMMENT_MARKER}\nOld` }]), { status: 200 });
+        }
+        return new Response(JSON.stringify({ id: 999 }), { status: 200 });
+      },
+    });
+    assert.equal(patchRes.action, "updated");
+    assert.equal(calls[1].method, "PATCH");
+    assert.ok(calls[1].url.endsWith("/issues/comments/999"));
+
+    // 2. No sticky comment -> POST new comment
+    calls.length = 0;
+    const postRes = await upsertPrComment(`${PR_COMMENT_MARKER}\nNew`, {
+      env,
+      log: () => {},
+      warn: () => {},
+      fetchFn: async (url: string, init?: RequestInit) => {
+        calls.push({ url, method: init?.method ?? "GET" });
+        if ((init?.method ?? "GET") === "GET") {
+          return new Response(JSON.stringify([{ id: 1, body: "Unrelated comment" }]), { status: 200 });
+        }
+        return new Response(JSON.stringify({ id: 1001 }), { status: 201 });
+      },
+    });
+    assert.equal(postRes.action, "created");
+    assert.equal(calls[1].method, "POST");
+    assert.ok(calls[1].url.endsWith("/issues/42/comments"));
+
+    // 3. HTTP 403 -> warning, never throws
+    const forbiddenRes = await upsertPrComment(`${PR_COMMENT_MARKER}\nNoPerms`, {
+      env,
+      log: () => {},
+      warn: () => {},
+      fetchFn: async () => new Response("Resource not accessible by integration", { status: 403 }),
+    });
+    assert.equal(forbiddenRes.action, "forbidden");
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("CLI post_pr_comment.mjs exits 0 gracefully when missing token or not a PR event", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "bg-pr-cli-"));
+  const reportPath = path.join(tmpDir, "report.json");
+  fs.writeFileSync(
+    reportPath,
+    JSON.stringify({ scannedFiles: 1, providersDetected: [], webhookFiles: [], findings: [], errors: 0, warnings: 0, infos: 0, entitlementEvents: {} }),
+    "utf8"
+  );
+  try {
+    const out = execFileSync("node", ["tools/post_pr_comment.mjs", reportPath], {
+      cwd: path.resolve("."),
+      env: { PATH: process.env.PATH },
+      encoding: "utf8",
+    });
+    assert.ok(out.includes("Skipping PR comment"));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

@@ -56,11 +56,18 @@ node out/cli.js mcp
 ### GitHub Action
 
 ```yaml
-- uses: IberiaTools/billingguard@v0.1.0
-  with:
-    directory: .
-    fail-on-error: "true"
-    sarif-output: billingguard.sarif.json
+permissions:
+  contents: read
+  pull-requests: write # Optional: enables sticky PR summary comments (skipped safely if omitted)
+
+steps:
+  - uses: actions/checkout@v4
+  - uses: IberiaTools/billingguard@v0.1.0
+    with:
+      directory: .
+      fail-on-error: "true"
+      sarif-output: billingguard.sarif.json
+      post-pr-comment: "true"
 ```
 
 ---
